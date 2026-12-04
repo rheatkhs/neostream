@@ -13,7 +13,15 @@ export function useEpg({ applyProxy, proxyDeps }: UseEpgOptions) {
   const [epgUrl, setEpgUrl] = useState('');
   const [epgData, setEpgData] = useState<EPGMap>({});
   const [isEpgLoading, setIsEpgLoading] = useState(false);
+  const [now, setNow] = useState<Date>(() => new Date());
   const isInitialMount = useRef(true);
+
+  useEffect(() => {
+    if (Object.keys(epgData).length === 0) return;
+    setNow(new Date());
+    const id = window.setInterval(() => setNow(new Date()), 30000);
+    return () => window.clearInterval(id);
+  }, [epgData]);
 
   /** Fetch and parse an EPG XML feed */
   const fetchEpg = useCallback(async (url: string) => {
@@ -80,6 +88,7 @@ export function useEpg({ applyProxy, proxyDeps }: UseEpgOptions) {
     epgUrl,
     epgData,
     isEpgLoading,
+    now,
     fetchEpg,
     restoreEpg,
   };

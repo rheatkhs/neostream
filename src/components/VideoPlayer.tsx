@@ -25,7 +25,13 @@ import {
   Signal,
 } from 'lucide-react';
 import type { IPTVChannel } from '../utils/m3uParser';
-import { getChannelPrograms, getCurrentProgram, getNextProgram } from '../utils/epgParser';
+import {
+  getChannelPrograms,
+  getCurrentProgram,
+  getNextProgram,
+  formatProgramTime,
+  calculateProgramProgress,
+} from '../utils/epgParser';
 import type { EPGMap } from '../utils/epgParser';
 import { buildProxiedUrl } from '../hooks/useProxy';
 
@@ -52,6 +58,7 @@ interface VideoPlayerProps {
   useCorsProxy: boolean;
   corsProxyUrl: string;
   epgData?: EPGMap;
+  now?: Date;
   isMiniPlayer: boolean;
   setIsMiniPlayer: (val: boolean) => void;
 }
@@ -61,6 +68,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   useCorsProxy,
   corsProxyUrl,
   epgData = {},
+  now,
   isMiniPlayer,
   setIsMiniPlayer,
 }) => {
@@ -102,9 +110,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const controlsTimeoutRef = useRef<number | null>(null);
   const nativeCleanupRef = useRef<(() => void) | null>(null);
 
+  const currentTime = now ?? new Date();
   const programs = channel ? getChannelPrograms(epgData, channel) : undefined;
-  const currentProg = programs ? getCurrentProgram(programs) : null;
-  const nextProg = programs ? getNextProgram(programs) : null;
+  const currentProg = programs ? getCurrentProgram(programs, currentTime) : null;
+  const nextProg = programs ? getNextProgram(programs, currentTime) : null;
 
   const resetControlsTimeout = useCallback(() => {
     if (controlsTimeoutRef.current) {
@@ -420,19 +429,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     resetControlsTimeout();
   };
 
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  };
-
-  const calculateProgress = (start: Date, stop: Date) => {
-    const now = Date.now();
-    const startMs = start.getTime();
-    const stopMs = stop.getTime();
-    if (stopMs === startMs) return 0;
-    const percentage = ((now - startMs) / (stopMs - startMs)) * 100;
-    return Math.min(100, Math.max(0, percentage));
-  };
-
   return (
     <div
       id="neostream-player-wrapper"
@@ -531,24 +527,24 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   <div className="flex items-center justify-between gap-3 text-[10px] text-zinc-400 font-mono tabular-nums">
                     <span className="inline-flex items-center gap-1">
                       <CalendarClock className="h-3 w-3 text-[#0A84FF]" />
-                      {formatTime(currentProg.start)} – {formatTime(currentProg.stop)}
+                      {formatProgramTime(currentProg.start)} – {formatProgramTime(currentProg.stop)}
                     </span>
                     <span className="hidden sm:inline">
-                      {Math.round(calculateProgress(currentProg.start, currentProg.stop))}%
+                      {Math.round(calculateProgramProgress(currentProg.start, currentProg.stop, currentTime))}%
                     </span>
                   </div>
                   <div className="w-full bg-white/10 rounded-full h-1 overflow-hidden">
                     <div
                       className="bg-[#0A84FF] h-full rounded-full transition-all duration-500"
                       style={{
-                        width: `${calculateProgress(currentProg.start, currentProg.stop)}%`,
+                        width: `${calculateProgramProgress(currentProg.start, currentProg.stop, currentTime)}%`,
                       }}
                     />
                   </div>
                   {nextProg && (
                     <div className="text-[11px] text-zinc-400 pt-1.5 border-t border-white/10 hidden sm:block">
                       <span className="text-zinc-200 font-medium">Up Next:</span> {nextProg.title}{' '}
-                      <span className="font-mono tabular-nums">({formatTime(nextProg.start)})</span>
+                      <span className="font-mono tabular-nums">({formatProgramTime(nextProg.start)})</span>
                     </div>
                   )}
                 </div>

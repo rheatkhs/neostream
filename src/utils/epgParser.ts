@@ -202,3 +202,19 @@ export function getNextProgram(
 
   return answer !== -1 ? programs[answer] : null;
 }
+
+export function formatProgramTime(date: Date): string {
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+export function calculateProgramProgress(
+  start: Date,
+  stop: Date,
+  now: Date = new Date()
+): number {
+  const startMs = start.getTime();
+  const stopMs = stop.getTime();
+  if (stopMs === startMs) return 0;
+  const percentage = ((now.getTime() - startMs) / (stopMs - startMs)) * 100;
+  return Math.min(100, Math.max(0, percentage));
+}

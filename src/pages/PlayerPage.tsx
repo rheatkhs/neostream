@@ -87,6 +87,7 @@ export const PlayerPage: React.FC = () => {
             onSelectChannel={handleSelectChannel}
             playlistName={playlist.playlistName}
             epgData={epg.epgData}
+            now={epg.now}
           />
         </div>
 
@@ -127,6 +128,7 @@ export const PlayerPage: React.FC = () => {
               useCorsProxy={proxy.useCorsProxy}
               corsProxyUrl={proxy.corsProxyUrl}
               epgData={epg.epgData}
+              now={epg.now}
               isMiniPlayer={isMiniPlayer}
               setIsMiniPlayer={setIsMiniPlayer}
             />
@@ -165,6 +167,7 @@ export const PlayerPage: React.FC = () => {
           onSelectChannel={handleSelectChannel}
           playlistName={playlist.playlistName}
           epgData={epg.epgData}
+          now={epg.now}
         />
       </div>
 

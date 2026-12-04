@@ -12,6 +12,7 @@ interface MobileDrawerProps {
   onSelectChannel: (channel: IPTVChannel) => void;
   playlistName: string;
   epgData: EPGMap;
+  now?: Date;
 }
 
 export const MobileDrawer: React.FC<MobileDrawerProps> = ({
@@ -22,6 +23,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
   onSelectChannel,
   playlistName,
   epgData,
+  now,
 }) => {
   useEffect(() => {
     if (!isOpen) return;
@@ -67,6 +69,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
             onSelectChannel={onSelectChannel}
             playlistName={playlistName}
             epgData={epgData}
+            now={now}
           />
         </div>
       </div>

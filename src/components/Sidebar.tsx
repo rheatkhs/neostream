@@ -13,7 +13,12 @@ import {
   Layers,
 } from 'lucide-react';
 import type { IPTVChannel } from '../utils/m3uParser';
-import { getChannelPrograms, getCurrentProgram } from '../utils/epgParser';
+import {
+  getChannelPrograms,
+  getCurrentProgram,
+  formatProgramTime,
+  calculateProgramProgress,
+} from '../utils/epgParser';
 import type { EPGMap } from '../utils/epgParser';
 import { dbGet, dbSet } from '../utils/db';
 
@@ -23,6 +28,7 @@ interface SidebarProps {
   onSelectChannel: (channel: IPTVChannel) => void;
   playlistName: string;
   epgData?: EPGMap;
+  now?: Date;
 }
 
 const CAT_ALL = 'All';
@@ -35,6 +41,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectChannel,
   playlistName,
   epgData = {},
+  now,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
@@ -181,19 +188,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const paddingTop = offsetStart * itemHeight;
   const paddingBottom = Math.max(0, (filteredChannels.length - offsetEnd) * itemHeight);
-
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  };
-
-  const calculateProgress = (start: Date, stop: Date) => {
-    const now = Date.now();
-    const startMs = start.getTime();
-    const stopMs = stop.getTime();
-    if (stopMs === startMs) return 0;
-    const percentage = ((now - startMs) / (stopMs - startMs)) * 100;
-    return Math.min(100, Math.max(0, percentage));
-  };
+  const currentTime = now ?? new Date();
 
   return (
     <aside className="w-full h-full flex flex-col bg-[#16171B]/85 backdrop-blur-xl border-r border-white/8 select-none">
@@ -349,7 +344,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {visibleChannels.map((channel) => {
               const isActive = activeChannel?.id === channel.id;
               const programs = epgData ? getChannelPrograms(epgData, channel) : undefined;
-              const currentProg = programs ? getCurrentProgram(programs) : null;
+              const currentProg = programs ? getCurrentProgram(programs, currentTime) : null;
               const fav = isFavorited(channel.id);
 
               return (
@@ -416,14 +411,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           </span>
                           <span className="inline-flex items-center gap-1 text-[10px] shrink-0 font-mono tabular-nums text-zinc-400">
                             <CalendarClock className="h-2.5 w-2.5" />
-                            {formatTime(currentProg.start)}
+                            {formatProgramTime(currentProg.start)}
                           </span>
                         </div>
                         <div className="w-full rounded-full h-1 overflow-hidden bg-white/10">
                           <div
                             className="bg-[#0A84FF] h-full rounded-full transition-all duration-500"
                             style={{
-                              width: `${calculateProgress(currentProg.start, currentProg.stop)}%`,
+                              width: `${calculateProgramProgress(currentProg.start, currentProg.stop, currentTime)}%`,
                             }}
                           />
                         </div>

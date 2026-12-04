@@ -27,6 +27,7 @@ import {
 import type { IPTVChannel } from '../utils/m3uParser';
 import { getChannelPrograms, getCurrentProgram, getNextProgram } from '../utils/epgParser';
 import type { EPGMap } from '../utils/epgParser';
+import { buildProxiedUrl } from '../hooks/useProxy';
 
 interface QualityLevel {
   index: number;
@@ -130,7 +131,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         hlsRef.current = null;
       }
 
-      const finalUrl = useCorsProxy ? `${corsProxyUrl}${url}` : url;
+      const finalUrl = buildProxiedUrl(url, corsProxyUrl, useCorsProxy);
 
       if (Hls.isSupported()) {
         const hls = new Hls({

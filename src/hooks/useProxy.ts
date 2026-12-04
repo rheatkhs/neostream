@@ -1,4 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+
+const DEFAULT_CORS_PROXY = 'https://corsproxy.io/?';
+
+/**
+ * Builds a proxied URL, encoding the target when the proxy expects a query parameter
+ * so target query strings (such as IPTV auth tokens) are preserved intact.
+ */
+export function buildProxiedUrl(
+  url: string,
+  corsProxyUrl: string,
+  enabled: boolean
+): string {
+  if (!enabled) return url;
+  const trimmed = corsProxyUrl || DEFAULT_CORS_PROXY;
+  if (trimmed.endsWith('?') || trimmed.endsWith('=')) {
+    return `${trimmed}${encodeURIComponent(url)}`;
+  }
+  return `${trimmed}${url}`;
+}
 
 export function useProxy() {
   const [useCorsProxy, setUseCorsProxy] = useState<boolean>(() => {
@@ -6,24 +25,24 @@ export function useProxy() {
   });
 
   const [corsProxyUrl, setCorsProxyUrl] = useState<string>(() => {
-    return localStorage.getItem('neostream_cors_proxy_url') || 'https://corsproxy.io/?';
+    return localStorage.getItem('neostream_cors_proxy_url') || DEFAULT_CORS_PROXY;
   });
 
-  // Persist proxy toggle to localStorage
   useEffect(() => {
     localStorage.setItem('neostream_use_cors_proxy', String(useCorsProxy));
   }, [useCorsProxy]);
 
-  // Persist proxy URL to localStorage
   useEffect(() => {
     localStorage.setItem('neostream_cors_proxy_url', corsProxyUrl);
   }, [corsProxyUrl]);
 
-  /** Prepend the CORS proxy prefix to a URL if proxy is enabled */
-  const applyProxy = (url: string, forceProxy?: boolean): string => {
-    const shouldProxy = forceProxy !== undefined ? forceProxy : useCorsProxy;
-    return shouldProxy ? `${corsProxyUrl}${url}` : url;
-  };
+  const applyProxy = useCallback(
+    (url: string, forceProxy?: boolean): string => {
+      const shouldProxy = forceProxy !== undefined ? forceProxy : useCorsProxy;
+      return buildProxiedUrl(url, corsProxyUrl, shouldProxy);
+    },
+    [useCorsProxy, corsProxyUrl]
+  );
 
   return {
     useCorsProxy,

@@ -48,7 +48,9 @@ export function usePlaylist({ applyProxy, onEpgDiscovered }: UsePlaylistOptions)
       if (!text) {
         const finalUrl = applyProxy(url, forceProxyState);
         const response = await fetch(finalUrl);
-        if (!response.ok) throw new Error('Network response was not ok');
+        if (!response.ok) {
+          throw new Error(`HTTP_${response.status}`);
+        }
         text = await response.text();
 
         // Store raw M3U text with TTL timestamp
@@ -75,7 +77,15 @@ export function usePlaylist({ applyProxy, onEpgDiscovered }: UsePlaylistOptions)
       }
     } catch (error) {
       console.error('Fetch error:', error);
-      setCorsError({ url });
+      const msg = error instanceof Error ? error.message : '';
+      if (msg.startsWith('HTTP_')) {
+        const status = msg.replace('HTTP_', '');
+        alert(`Failed to load playlist (server returned HTTP ${status}).`);
+      } else if (error instanceof TypeError && !forceProxyState) {
+        setCorsError({ url });
+      } else {
+        alert('Failed to fetch or parse the playlist. Check the URL and network connection.');
+      }
       return false;
     } finally {
       setIsLoading(false);

@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { dbGet, dbSet } from '../utils/db';
 import { runParserInWorker } from '../utils/parserWorker';
 import type { EPGMap } from '../utils/epgParser';
 
 interface UseEpgOptions {
   applyProxy: (url: string) => string;
-  /** Dependency values — when these change the EPG is re-fetched */
+  /** Dependency values — when these change after mount, the EPG is re-fetched */
   proxyDeps: unknown[];
 }
 
@@ -13,6 +13,7 @@ export function useEpg({ applyProxy, proxyDeps }: UseEpgOptions) {
   const [epgUrl, setEpgUrl] = useState('');
   const [epgData, setEpgData] = useState<EPGMap>({});
   const [isEpgLoading, setIsEpgLoading] = useState(false);
+  const isInitialMount = useRef(true);
 
   /** Fetch and parse an EPG XML feed */
   const fetchEpg = useCallback(async (url: string) => {
@@ -44,12 +45,11 @@ export function useEpg({ applyProxy, proxyDeps }: UseEpgOptions) {
       const savedEpgUrl = await dbGet<string>('neostream_epg_url');
       const savedEpgData = await dbGet<EPGMap>('neostream_epg_data');
       if (savedEpgData) {
-        // Re-hydrate Date objects from serialized strings
         for (const key in savedEpgData) {
-          savedEpgData[key] = savedEpgData[key].map((prog: any) => ({
+          savedEpgData[key] = savedEpgData[key].map((prog) => ({
             ...prog,
-            start: new Date(prog.start),
-            stop: new Date(prog.stop),
+            start: prog.start instanceof Date ? prog.start : new Date(prog.start),
+            stop: prog.stop instanceof Date ? prog.stop : new Date(prog.stop),
           }));
         }
         setEpgData(savedEpgData);
@@ -62,8 +62,12 @@ export function useEpg({ applyProxy, proxyDeps }: UseEpgOptions) {
     }
   }, [fetchEpg]);
 
-  /** Re-fetch EPG when proxy settings change */
+  /** Re-fetch EPG only when proxy settings actually change after initial mount */
   useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
     const refetch = async () => {
       const savedUrl = await dbGet<string>('neostream_epg_url');
       if (savedUrl) fetchEpg(savedUrl);

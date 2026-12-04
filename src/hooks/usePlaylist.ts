@@ -59,6 +59,7 @@ export function usePlaylist({ applyProxy, onEpgDiscovered }: UsePlaylistOptions)
 
       if (parsedChannels.length === 0) {
         alert('No streaming channels found. Check playlist format.');
+        return false;
       } else {
         setChannels(parsedChannels);
         setPlaylistUrl(url);
@@ -70,10 +71,12 @@ export function usePlaylist({ applyProxy, onEpgDiscovered }: UsePlaylistOptions)
         if (parsedEpgUrl && onEpgDiscovered) {
           onEpgDiscovered(parsedEpgUrl);
         }
+        return true;
       }
     } catch (error) {
       console.error('Fetch error:', error);
       setCorsError({ url });
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -131,6 +134,7 @@ export function usePlaylist({ applyProxy, onEpgDiscovered }: UsePlaylistOptions)
 
       if (parsedChannels.length === 0) {
         alert('No streaming channels found. Check playlist format.');
+        return false;
       } else {
         setChannels(parsedChannels);
         setPlaylistUrl('local-file');
@@ -141,10 +145,12 @@ export function usePlaylist({ applyProxy, onEpgDiscovered }: UsePlaylistOptions)
         if (parsedEpgUrl && onEpgDiscovered) {
           onEpgDiscovered(parsedEpgUrl);
         }
+        return true;
       }
     } catch (error) {
       console.error('File read/parse error:', error);
       alert('Failed to read or parse local M3U file.');
+      return false;
     } finally {
       setIsLoading(false);
     }

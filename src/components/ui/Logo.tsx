@@ -1,26 +1,26 @@
 import React from 'react';
-import { Film } from 'lucide-react';
 
 interface LogoProps {
   size?: 'sm' | 'md';
 }
 
 export const Logo: React.FC<LogoProps> = ({ size = 'sm' }) => {
-  const iconSize = size === 'md' ? 'h-5 w-5' : 'h-4.5 w-4.5';
-  const textSize = size === 'md' ? 'text-sm' : 'text-xs';
-  const badgeSize = size === 'md' ? 'text-[9px]' : 'text-[8px]';
-  const padding = size === 'md' ? 'p-3' : 'p-2.5';
+  const boxSize = size === 'md' ? 'h-9 w-9' : 'h-7 w-7';
+  const textSize = size === 'md' ? 'text-base' : 'text-sm';
 
   return (
-    <div className="flex items-center space-x-3 select-none">
-      <div className={`bg-red-955/20 border border-red-500/30 ${padding} rounded-xl text-red-500 shadow-[0_0_15px_rgba(229,9,20,0.15)] animate-pulse`}>
-        <Film className={`${iconSize} stroke-[1.8]`} />
+    <div className="flex items-center gap-2.5 select-none">
+      <div
+        className={`${boxSize} rounded-lg bg-[#1F2228] border border-white/12 flex items-center justify-center shrink-0`}
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
+          <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="#F4F4F5" strokeWidth="1.75" />
+          <polygon points="10,9 16,12 10,15" fill="#0A84FF" />
+        </svg>
       </div>
-      <span className={`${textSize} font-black tracking-widest text-zinc-200 uppercase hidden sm:flex items-center gap-1.5 font-sans`}>
-        NEOSTREAM
-        <span className={`text-red-500 ${badgeSize} font-black px-1.5 py-0.5 rounded bg-red-955/20 border border-red-500/20 tracking-wider`}>
-          IPTV
-        </span>
+      <span className={`${textSize} font-semibold tracking-tight text-white hidden sm:inline`}>
+        Neostream
       </span>
     </div>
   );

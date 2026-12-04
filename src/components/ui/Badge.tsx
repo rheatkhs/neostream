@@ -12,14 +12,14 @@ export const Badge: React.FC<BadgeProps> = ({
   className = '',
 }) => {
   const variants = {
-    default: 'bg-white/5 border-white/10 text-zinc-300',
-    danger: 'bg-red-955/25 border-red-500/20 text-red-400',
-    success: 'bg-emerald-950/25 border-emerald-500/20 text-emerald-400',
+    default: 'bg-white/8 border-white/12 text-zinc-200',
+    danger: 'bg-[#0A84FF]/15 border-[#0A84FF]/35 text-[#64B5FF]',
+    success: 'bg-[#30D158]/15 border-[#30D158]/30 text-[#6EE792]',
   };
 
   return (
     <span
-      className={`text-[8px] font-extrabold tracking-widest uppercase select-none px-2 py-0.5 rounded border ${variants[variant]} ${className}`}
+      className={`inline-flex items-center font-mono text-[10px] font-medium tracking-wide uppercase select-none px-2 py-0.5 rounded-md border ${variants[variant]} ${className}`}
     >
       {children}
     </span>

@@ -1,10 +1,10 @@
 import React from 'react';
 
 export const Footer: React.FC = () => (
-  <div className="w-full max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] text-zinc-600 shrink-0 border-t border-white/5 pt-8 z-10 font-medium select-none">
-    <span>© {new Date().getFullYear()} Neostream Player. All rights reserved.</span>
-    <div className="flex items-center space-x-4">
-      <span>CORS compliant stream input required</span>
-    </div>
-  </div>
+  <footer className="w-full flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500 shrink-0 border-t border-white/8 pt-5 select-none">
+    <span>Neostream © {new Date().getFullYear()} · Client-side IPTV &amp; XMLTV player</span>
+    <span className="font-mono text-[11px] text-zinc-500">
+      HLS.js · Web Worker · IndexedDB
+    </span>
+  </footer>
 );

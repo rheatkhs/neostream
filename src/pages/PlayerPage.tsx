@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Tv2, Menu } from 'lucide-react';
+import { Tv2, Menu, Maximize2 } from 'lucide-react';
 import { Navbar } from '../components/layout/Navbar';
 import { Sidebar } from '../components/Sidebar';
 import { VideoPlayer } from '../components/VideoPlayer';
@@ -29,7 +29,6 @@ export const PlayerPage: React.FC = () => {
   const [isChangeModalOpen, setIsChangeModalOpen] = useState(false);
   const [isRestored, setIsRestored] = useState(false);
 
-  // Restore playlist from IndexedDB on mount — redirect to landing if empty
   useEffect(() => {
     const restore = async () => {
       const hasData = await playlist.restorePlaylist();
@@ -63,13 +62,11 @@ export const PlayerPage: React.FC = () => {
     }
   };
 
-  // Don't render until DB restore completes
   if (!isRestored) return null;
 
   return (
-    <div className="flex flex-col h-screen w-full bg-[#030303] text-zinc-100 overflow-hidden font-sans">
-
-      {/* Navbar */}
+    <div className="flex flex-col h-screen w-full mac-canvas text-zinc-100 overflow-hidden">
+      {/* Top Toolbar */}
       <Navbar
         currentUrl={playlist.playlistUrl}
         hasPlaylist={playlist.hasPlaylist}
@@ -80,11 +77,10 @@ export const PlayerPage: React.FC = () => {
         onClearPlaylist={handleClearPlaylist}
       />
 
-      {/* Main Content */}
+      {/* Full-Width Split Workspace */}
       <div className="flex-1 flex flex-col md:flex-row relative overflow-hidden">
-
         {/* Desktop Sidebar */}
-        <div className="hidden md:block w-96 shrink-0 h-full">
+        <div className="hidden md:block w-84 lg:w-92 shrink-0 h-full">
           <Sidebar
             channels={playlist.channels}
             activeChannel={playlist.activeChannel}
@@ -94,32 +90,38 @@ export const PlayerPage: React.FC = () => {
           />
         </div>
 
-        {/* Video Viewport */}
-        <div className="flex-1 h-full flex flex-col p-4 bg-[#030303] relative">
-
-          {/* Mobile Drawer Trigger */}
-          <div className="md:hidden flex items-center justify-between glass-panel border border-white/5 p-3 rounded-xl mb-3">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
-              <span className="text-xs text-zinc-300 font-bold truncate">
+        {/* Video Stage */}
+        <main className="flex-1 h-full flex flex-col bg-black relative overflow-hidden">
+          {/* Mobile Channel Switcher Bar */}
+          <div className="md:hidden flex items-center justify-between bg-[#15161A] border-b border-white/8 px-3.5 py-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Tv2
+                className={`h-4 w-4 shrink-0 ${
+                  playlist.activeChannel ? 'text-[#0A84FF]' : 'text-zinc-500'
+                }`}
+              />
+              <span className="text-xs text-white font-medium truncate">
                 {playlist.activeChannel ? playlist.activeChannel.name : 'Select Channel'}
               </span>
             </div>
             <button
+              type="button"
               onClick={() => setMobileDrawerOpen(true)}
-              className="bg-zinc-900/60 hover:bg-zinc-800 text-zinc-200 border border-white/5 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all"
+              className="mac-control text-zinc-100 px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-3.5 w-3.5 text-[#0A84FF]" />
               Channels
             </button>
           </div>
 
-          {/* HLS Video Display */}
-          <div className={
-            isMiniPlayer
-              ? "fixed bottom-6 right-6 w-80 md:w-96 aspect-video z-50 rounded-2xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.85)] overflow-hidden transition-all duration-300 pointer-events-auto"
-              : "flex-1 relative rounded-2xl overflow-hidden shadow-2xl border border-white/5 bg-black"
-          }>
+          {/* Video Viewport */}
+          <div
+            className={
+              isMiniPlayer
+                ? 'fixed bottom-5 right-5 w-80 md:w-96 aspect-video z-50 rounded-xl border border-white/15 shadow-[0_24px_56px_rgba(0,0,0,0.75)] overflow-hidden pointer-events-auto'
+                : 'flex-1 relative overflow-hidden bg-black'
+            }
+          >
             <VideoPlayer
               channel={playlist.activeChannel}
               useCorsProxy={proxy.useCorsProxy}
@@ -130,28 +132,31 @@ export const PlayerPage: React.FC = () => {
             />
           </div>
 
-          {/* Mini-Player placeholder content */}
+          {/* Mini-Player Standby Sheet */}
           {isMiniPlayer && (
-            <div className="flex-1 flex flex-col items-center justify-center bg-[#0a0a0c]/20 rounded-2xl border border-white/5 p-6 text-center select-none animate-fade-in">
-              <div className="glass-panel border border-white/5 rounded-3xl max-w-sm w-full p-6 shadow-2xl relative overflow-hidden">
-                <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#E50914]" />
-                <Tv2 className="h-9 w-9 text-[#E50914] mb-3 mx-auto animate-pulse" />
-                <h3 className="text-white font-black text-sm uppercase tracking-wide">Mini-Player Active</h3>
-                <p className="text-zinc-450 text-[11px] mt-1.5 leading-relaxed font-semibold">
-                  Stream is currently playing in a floating dock. You can browse other categories or channels.
+            <div className="flex-1 flex flex-col items-center justify-center mac-canvas p-6 text-center select-none">
+              <div className="mac-surface rounded-2xl max-w-sm w-full p-6">
+                <div className="w-11 h-11 rounded-xl mac-control flex items-center justify-center mx-auto mb-3.5">
+                  <Tv2 className="h-5 w-5 text-[#0A84FF]" />
+                </div>
+                <h3 className="text-white font-semibold text-sm">Mini-Player Docked</h3>
+                <p className="text-zinc-400 text-xs mt-1.5 leading-relaxed">
+                  The stream continues in the floating window while you browse channels.
                 </p>
                 <button
+                  type="button"
                   onClick={() => setIsMiniPlayer(false)}
-                  className="w-full bg-[#E50914] hover:bg-[#B80710] text-white font-bold text-xs py-2.5 rounded-xl mt-5 cursor-pointer transition-all shadow-lg hover:scale-[1.01]"
+                  className="w-full mac-btn-primary text-white font-medium text-xs py-2.5 rounded-lg mt-5 cursor-pointer flex items-center justify-center gap-2"
                 >
+                  <Maximize2 className="h-3.5 w-3.5" />
                   Restore Main Viewport
                 </button>
               </div>
             </div>
           )}
-        </div>
+        </main>
 
-        {/* Mobile Drawer */}
+        {/* Mobile Channel Drawer */}
         <MobileDrawer
           isOpen={mobileDrawerOpen}
           onClose={() => setMobileDrawerOpen(false)}

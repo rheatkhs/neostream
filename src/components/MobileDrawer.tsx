@@ -1,5 +1,5 @@
-import React from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { X, ListVideo } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import type { IPTVChannel } from '../utils/m3uParser';
 import type { EPGMap } from '../utils/epgParser';
@@ -23,19 +23,39 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
   playlistName,
   epgData,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="md:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex justify-end animate-fade-in">
+    <div
+      className="md:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex justify-end"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Channel list"
+    >
       <div
-        className="w-80 h-full glass-panel-heavy border-l border-white/5 shadow-2xl flex flex-col animate-slide-left"
+        className="w-80 max-w-[90vw] h-full mac-popover border-l border-white/10 flex flex-col overflow-hidden animate-mac-sheet"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-4 border-b border-white/5 flex justify-between items-center bg-transparent sticky top-0">
-          <span className="text-xs font-black tracking-widest text-zinc-400 uppercase">IPTV Channels</span>
+        <div className="px-4 py-3 border-b border-white/8 flex justify-between items-center">
+          <span className="inline-flex items-center gap-2 font-medium text-xs text-white">
+            <ListVideo className="h-4 w-4 text-[#0A84FF]" />
+            Channels
+          </span>
           <button
+            type="button"
             onClick={onClose}
-            className="text-zinc-450 hover:text-zinc-200 p-1.5 rounded-lg border border-white/5 bg-zinc-900/60"
+            className="mac-control text-zinc-400 hover:text-white p-1.5 rounded-lg cursor-pointer"
+            aria-label="Close channel drawer"
           >
             <X className="h-4 w-4" />
           </button>

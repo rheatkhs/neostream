@@ -1,0 +1,25 @@
+[tools]
+bun = "latest"
+node = "latest"
+
+[tasks.install]
+description = "Install dependencies with Bun"
+run = "bun install"
+
+[tasks.dev]
+description = "Start Vite development server"
+depends = ["install"]
+run = "bun run dev"
+
+[tasks.build]
+description = "Type-check and build for production"
+depends = ["install"]
+run = "bun run build"
+
+[tasks.lint]
+description = "Run Oxlint"
+run = "bun run lint"
+
+[tasks.preview]
+description = "Preview production build locally"
+run = "bun run preview"

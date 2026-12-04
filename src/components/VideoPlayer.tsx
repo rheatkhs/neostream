@@ -1,28 +1,33 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { 
-  Play, 
-  Pause, 
-  Volume2, 
-  VolumeX, 
-  Maximize, 
-  Minimize, 
-  RefreshCw, 
-  AlertCircle, 
-  Tv, 
-  Radio, 
-  Sliders, 
-  ExternalLink, 
-  Minimize2, 
+import {
+  Play,
+  Pause,
+  Volume2,
+  VolumeX,
+  Maximize,
+  Minimize,
+  RefreshCw,
+  AlertCircle,
+  Tv,
+  Radio,
+  SlidersHorizontal,
+  PictureInPicture2,
+  Minimize2,
   Maximize2,
   Languages,
-  Captions 
+  Captions,
+  Sun,
+  Contrast,
+  Palette,
+  Monitor,
+  CalendarClock,
+  Signal,
 } from 'lucide-react';
 import type { IPTVChannel } from '../utils/m3uParser';
 import { getChannelPrograms, getCurrentProgram, getNextProgram } from '../utils/epgParser';
 import type { EPGMap } from '../utils/epgParser';
 
-// Track info types for Quality, Audio, and Subtitle selectors
 interface QualityLevel {
   index: number;
   height: number;
@@ -50,18 +55,17 @@ interface VideoPlayerProps {
   setIsMiniPlayer: (val: boolean) => void;
 }
 
-export const VideoPlayer: React.FC<VideoPlayerProps> = ({ 
-  channel, 
-  useCorsProxy, 
-  corsProxyUrl, 
+export const VideoPlayer: React.FC<VideoPlayerProps> = ({
+  channel,
+  useCorsProxy,
+  corsProxyUrl,
   epgData = {},
   isMiniPlayer,
-  setIsMiniPlayer
+  setIsMiniPlayer,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
 
-  // Player state controls
   const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolume] = useState<number>(() => {
     const saved = localStorage.getItem('neostream_volume');
@@ -76,7 +80,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showControls, setShowControls] = useState(true);
 
-  // Video Fine-Tuning states
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [aspectRatio, setAspectRatio] = useState<string>('contain');
   const [brightness, setBrightness] = useState<number>(1);
@@ -84,13 +87,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [saturation, setSaturation] = useState<number>(1);
   const [logoError, setLogoError] = useState(false);
 
-  // Stream track selection states
   const [qualityLevels, setQualityLevels] = useState<QualityLevel[]>([]);
-  const [currentQuality, setCurrentQuality] = useState<number>(-1); // -1 = Auto
+  const [currentQuality, setCurrentQuality] = useState<number>(-1);
   const [audioTracks, setAudioTracks] = useState<AudioTrackInfo[]>([]);
   const [currentAudioTrack, setCurrentAudioTrack] = useState<number>(0);
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrackInfo[]>([]);
-  const [currentSubtitleTrack, setCurrentSubtitleTrack] = useState<number>(-1); // -1 = Off
+  const [currentSubtitleTrack, setCurrentSubtitleTrack] = useState<number>(-1);
 
   useEffect(() => {
     setLogoError(false);
@@ -98,125 +100,139 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   const controlsTimeoutRef = useRef<number | null>(null);
 
-  // EPG schedule mapping
   const programs = channel ? getChannelPrograms(epgData, channel) : undefined;
   const currentProg = programs ? getCurrentProgram(programs) : null;
   const nextProg = programs ? getNextProgram(programs) : null;
 
-  // Initialize and load stream
-  const loadStream = (url: string) => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    setIsLoading(true);
-    setErrorMsg(null);
-    setIsPlaying(false);
-
-    // Clean up old HLS instance
-    if (hlsRef.current) {
-      hlsRef.current.destroy();
-      hlsRef.current = null;
+  const resetControlsTimeout = useCallback(() => {
+    if (controlsTimeoutRef.current) {
+      window.clearTimeout(controlsTimeoutRef.current);
     }
+    setShowControls(true);
+    controlsTimeoutRef.current = window.setTimeout(() => {
+      if (isPlaying && !isSettingsOpen) {
+        setShowControls(false);
+      }
+    }, 3500);
+  }, [isPlaying, isSettingsOpen]);
 
-    const finalUrl = useCorsProxy ? `${corsProxyUrl}${url}` : url;
+  const loadStream = useCallback(
+    (url: string) => {
+      const video = videoRef.current;
+      if (!video) return;
 
-    if (Hls.isSupported()) {
-      const hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: true,
-        manifestLoadingTimeOut: 12000,
-        manifestLoadingMaxRetry: 4,
-      });
+      setIsLoading(true);
+      setErrorMsg(null);
+      setIsPlaying(false);
 
-      hlsRef.current = hls;
-      hls.loadSource(finalUrl);
-      hls.attachMedia(video);
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
 
-      hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
-        setIsLoading(false);
+      const finalUrl = useCorsProxy ? `${corsProxyUrl}${url}` : url;
 
-        // Populate quality levels from parsed manifest
-        const levels: QualityLevel[] = (data.levels || hls.levels || []).map((lvl: any, i: number) => ({
-          index: i,
-          height: lvl.height || 0,
-          bitrate: lvl.bitrate || 0,
-        })).filter((l: QualityLevel) => l.height > 0);
-        setQualityLevels(levels);
-        setCurrentQuality(-1); // default to Auto
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: true,
+          manifestLoadingTimeOut: 12000,
+          manifestLoadingMaxRetry: 4,
+        });
 
-        // Populate audio tracks
-        const aTracks: AudioTrackInfo[] = (data.audioTracks || hls.audioTracks || []).map((t: any, i: number) => ({
-          index: i,
-          name: t.name || t.lang || `Track ${i + 1}`,
-          lang: t.lang || '',
-        }));
-        setAudioTracks(aTracks);
-        setCurrentAudioTrack(hls.audioTrack >= 0 ? hls.audioTrack : 0);
+        hlsRef.current = hls;
+        hls.loadSource(finalUrl);
+        hls.attachMedia(video);
 
-        // Populate subtitle tracks
-        const sTracks: SubtitleTrackInfo[] = (data.subtitleTracks || hls.subtitleTracks || []).map((t: any, i: number) => ({
-          index: i,
-          name: t.name || t.lang || `Subtitle ${i + 1}`,
-          lang: t.lang || '',
-        }));
-        setSubtitleTracks(sTracks);
-        setCurrentSubtitleTrack(-1); // Off by default
-
-        video.play()
-          .then(() => setIsPlaying(true))
-          .catch(() => {
-            // Autoplay blocked: set state but don't crash
-            setIsPlaying(false);
-          });
-      });
-
-      // Sync state when HLS switches levels/tracks internally
-      hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
-        setCurrentQuality(data.level);
-      });
-
-      hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_event, data) => {
-        setCurrentAudioTrack(data.id);
-      });
-
-      hls.on(Hls.Events.SUBTITLE_TRACK_SWITCH, (_event, data) => {
-        setCurrentSubtitleTrack(data.id);
-      });
-
-      hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal) {
+        hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
           setIsLoading(false);
-          console.warn('Fatal HLS error:', data);
-          setErrorMsg('Failed to load stream (CORS or format issues)');
-          hls.destroy();
-        }
-      });
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      // Native Safari support
-      video.src = finalUrl;
-      video.addEventListener('loadedmetadata', () => {
-        setIsLoading(false);
-        video.play()
-          .then(() => setIsPlaying(true))
-          .catch(() => setIsPlaying(false));
-      });
 
-      video.addEventListener('error', () => {
-        setIsLoading(false);
-        setErrorMsg('Format not supported by browser native player');
-      });
-    } else {
-      setIsLoading(false);
-      setErrorMsg('HLS streaming is not supported in this browser.');
-    }
-  };
+          const levels: QualityLevel[] = (data.levels || hls.levels || [])
+            .map((lvl: any, i: number) => ({
+              index: i,
+              height: lvl.height || 0,
+              bitrate: lvl.bitrate || 0,
+            }))
+            .filter((l: QualityLevel) => l.height > 0);
+          setQualityLevels(levels);
+          setCurrentQuality(-1);
 
-  // Trigger stream loading on channel change or proxy configurations toggle
+          const aTracks: AudioTrackInfo[] = (data.audioTracks || hls.audioTracks || []).map(
+            (t: any, i: number) => ({
+              index: i,
+              name: t.name || t.lang || `Track ${i + 1}`,
+              lang: t.lang || '',
+            })
+          );
+          setAudioTracks(aTracks);
+          setCurrentAudioTrack(hls.audioTrack >= 0 ? hls.audioTrack : 0);
+
+          const sTracks: SubtitleTrackInfo[] = (
+            data.subtitleTracks ||
+            hls.subtitleTracks ||
+            []
+          ).map((t: any, i: number) => ({
+            index: i,
+            name: t.name || t.lang || `Subtitle ${i + 1}`,
+            lang: t.lang || '',
+          }));
+          setSubtitleTracks(sTracks);
+          setCurrentSubtitleTrack(-1);
+
+          video
+            .play()
+            .then(() => setIsPlaying(true))
+            .catch(() => {
+              setIsPlaying(false);
+            });
+        });
+
+        hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
+          setCurrentQuality(data.level);
+        });
+
+        hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_event, data) => {
+          setCurrentAudioTrack(data.id);
+        });
+
+        hls.on(Hls.Events.SUBTITLE_TRACK_SWITCH, (_event, data) => {
+          setCurrentSubtitleTrack(data.id);
+        });
+
+        hls.on(Hls.Events.ERROR, (_, data) => {
+          if (data.fatal) {
+            setIsLoading(false);
+            console.warn('Fatal HLS error:', data);
+            setErrorMsg('Failed to load stream (CORS or format issues)');
+            hls.destroy();
+          }
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = finalUrl;
+        video.addEventListener('loadedmetadata', () => {
+          setIsLoading(false);
+          video
+            .play()
+            .then(() => setIsPlaying(true))
+            .catch(() => setIsPlaying(false));
+        });
+
+        video.addEventListener('error', () => {
+          setIsLoading(false);
+          setErrorMsg('Format not supported by browser native player');
+        });
+      } else {
+        setIsLoading(false);
+        setErrorMsg('HLS streaming is not supported in this browser.');
+      }
+    },
+    [useCorsProxy, corsProxyUrl]
+  );
+
   useEffect(() => {
     if (channel?.url) {
       loadStream(channel.url);
     } else {
-      // Clear player when active channel is cleared
       if (videoRef.current) {
         videoRef.current.src = '';
       }
@@ -234,9 +250,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         hlsRef.current = null;
       }
     };
-  }, [channel, useCorsProxy, corsProxyUrl]);
+  }, [channel, loadStream]);
 
-  // Handle volume changes
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.volume = isMuted ? 0 : volume;
@@ -244,8 +259,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
   }, [volume, isMuted]);
 
-  // Volume update helper that persists state
-  const updateVolume = (newVol: number) => {
+  const updateVolume = useCallback((newVol: number) => {
     const v = Math.min(1, Math.max(0, newVol));
     setVolume(v);
     localStorage.setItem('neostream_volume', String(v));
@@ -256,12 +270,51 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       setIsMuted(true);
       localStorage.setItem('neostream_muted', 'true');
     }
-  };
+  }, []);
 
-  // Keyboard shortcut listener
+  const togglePlay = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !channel) return;
+
+    if (isPlaying) {
+      video.pause();
+      setIsPlaying(false);
+    } else {
+      video
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
+    }
+    resetControlsTimeout();
+  }, [channel, isPlaying, resetControlsTimeout]);
+
+  const toggleMute = useCallback(() => {
+    const newMuted = !isMuted;
+    setIsMuted(newMuted);
+    localStorage.setItem('neostream_muted', String(newMuted));
+    resetControlsTimeout();
+  }, [isMuted, resetControlsTimeout]);
+
+  const toggleFullscreen = useCallback(() => {
+    const container = document.getElementById('neostream-player-wrapper');
+    if (!container) return;
+
+    if (!document.fullscreenElement) {
+      container
+        .requestFullscreen()
+        .then(() => setIsFullscreen(true))
+        .catch((err) => console.error('Error entering fullscreen:', err));
+    } else {
+      document
+        .exitFullscreen()
+        .then(() => setIsFullscreen(false))
+        .catch((err) => console.error('Error exiting fullscreen:', err));
+    }
+    resetControlsTimeout();
+  }, [resetControlsTimeout]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore keypresses if focus is in input boxes
       const activeEl = document.activeElement;
       if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
         return;
@@ -290,13 +343,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           break;
         case 'arrowleft':
           e.preventDefault();
-          setBrightness(b => Math.max(0.5, Math.min(1.5, b - 0.05)));
-          setContrast(c => Math.max(0.5, Math.min(1.5, c - 0.05)));
+          setBrightness((b) => Math.max(0.5, Math.min(1.5, b - 0.05)));
+          setContrast((c) => Math.max(0.5, Math.min(1.5, c - 0.05)));
           break;
         case 'arrowright':
           e.preventDefault();
-          setBrightness(b => Math.max(0.5, Math.min(1.5, b + 0.05)));
-          setContrast(c => Math.max(0.5, Math.min(1.5, c + 0.05)));
+          setBrightness((b) => Math.max(0.5, Math.min(1.5, b + 0.05)));
+          setContrast((c) => Math.max(0.5, Math.min(1.5, c + 0.05)));
           break;
         default:
           break;
@@ -305,53 +358,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlaying, isMuted, volume, isFullscreen]);
-
-  // Reset controls visibility timer
-  const resetControlsTimeout = () => {
-    if (controlsTimeoutRef.current) {
-      window.clearTimeout(controlsTimeoutRef.current);
-    }
-    setShowControls(true);
-    controlsTimeoutRef.current = window.setTimeout(() => {
-      if (isPlaying && !isSettingsOpen) {
-        setShowControls(false);
-      }
-    }, 3500);
-  };
-
-  const handleMouseMove = () => {
-    resetControlsTimeout();
-  };
+  }, [volume, togglePlay, toggleMute, toggleFullscreen, updateVolume]);
 
   useEffect(() => {
     resetControlsTimeout();
     return () => {
       if (controlsTimeoutRef.current) window.clearTimeout(controlsTimeoutRef.current);
     };
-  }, [isPlaying, isSettingsOpen]);
-
-  const togglePlay = () => {
-    const video = videoRef.current;
-    if (!video || !channel) return;
-
-    if (isPlaying) {
-      video.pause();
-      setIsPlaying(false);
-    } else {
-      video.play()
-        .then(() => setIsPlaying(true))
-        .catch(() => setIsPlaying(false));
-    }
-    resetControlsTimeout();
-  };
-
-  const toggleMute = () => {
-    const newMuted = !isMuted;
-    setIsMuted(newMuted);
-    localStorage.setItem('neostream_muted', String(newMuted));
-    resetControlsTimeout();
-  };
+  }, [resetControlsTimeout]);
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = parseFloat(e.target.value);
@@ -359,23 +373,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     resetControlsTimeout();
   };
 
-  const toggleFullscreen = () => {
-    const container = document.getElementById('neostream-player-wrapper');
-    if (!container) return;
-
-    if (!document.fullscreenElement) {
-      container.requestFullscreen()
-        .then(() => setIsFullscreen(true))
-        .catch((err) => console.error('Error entering fullscreen:', err));
-    } else {
-      document.exitFullscreen()
-        .then(() => setIsFullscreen(false))
-        .catch((err) => console.error('Error exiting fullscreen:', err));
-    }
-    resetControlsTimeout();
-  };
-
-  // Sync fullscreen change with esc or standard exit states
   useEffect(() => {
     const handleFullscreenChange = () => {
       setIsFullscreen(!!document.fullscreenElement);
@@ -384,7 +381,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
 
-  // Native Picture-in-Picture Toggle
   const handleTogglePip = async () => {
     const video = videoRef.current;
     if (!video) return;
@@ -402,14 +398,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     resetControlsTimeout();
   };
 
-  // Helper formats program start and stop times
   const formatTime = (date: Date) => {
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   };
 
-  // Helper calculates timeline progress bar widths
   const calculateProgress = (start: Date, stop: Date) => {
-    const now = new Date().getTime();
+    const now = Date.now();
     const startMs = start.getTime();
     const stopMs = stop.getTime();
     if (stopMs === startMs) return 0;
@@ -418,141 +412,157 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   };
 
   return (
-    <div 
+    <div
       id="neostream-player-wrapper"
-      className="relative w-full h-full bg-black flex items-center justify-center select-none"
-      onMouseMove={handleMouseMove}
+      className="relative w-full h-full bg-black text-white flex items-center justify-center select-none"
+      onMouseMove={resetControlsTimeout}
       onClick={togglePlay}
     >
-      {/* Video Node */}
+      {/* Video Element */}
       <video
         ref={videoRef}
-        className="w-full h-full transition-all duration-300"
+        className="w-full h-full transition-all duration-200"
         style={{
           objectFit: aspectRatio as any,
-          filter: `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`
+          filter: `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`,
         }}
         playsInline
       />
 
-      {/* Custom loading spinner */}
+      {/* Buffering Spinner */}
       {isLoading && (
-        <div className="absolute inset-0 bg-black/75 flex items-center justify-center z-20 animate-fade-in">
-          <div className="relative flex items-center justify-center">
-            <div className="w-12 h-12 border-4 border-zinc-850 rounded-full" />
-            <div className="absolute w-12 h-12 border-4 border-t-[#E50914] border-r-transparent border-b-transparent border-l-transparent rounded-full animate-spin" />
+        <div className="absolute inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-20">
+          <div className="mac-hud px-4 py-2.5 rounded-xl flex items-center gap-2.5">
+            <RefreshCw className="w-4 h-4 text-[#0A84FF] animate-spin" />
+            <span className="text-xs font-medium text-zinc-100">Buffering stream...</span>
           </div>
         </div>
       )}
 
-      {/* Streaming Error Overlay (Premium Card Design) */}
+      {/* Playback Error Overlay */}
       {errorMsg && (
-        <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center p-6 text-center z-20 animate-fade-in">
-          <div className="bg-zinc-950 border border-zinc-900 rounded-3xl max-w-md w-full p-6 shadow-[0_10px_40px_rgba(0,0,0,0.8)] flex flex-col items-center relative overflow-hidden animate-slide-up" onClick={(e) => e.stopPropagation()}>
-            <div className="absolute top-0 left-0 right-0 h-1 bg-[#E50914]" />
-            <AlertCircle className="h-10 w-10 text-[#E50914] mb-3 animate-pulse" />
-            <h3 className="text-white font-bold text-sm">Playback Blocked / Offline</h3>
+        <div
+          className="absolute inset-0 bg-black/65 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="mac-popover rounded-2xl max-w-md w-full p-6 flex flex-col items-center animate-mac-sheet">
+            <div className="w-10 h-10 rounded-xl bg-[#FF453A]/15 border border-[#FF453A]/30 flex items-center justify-center mb-3.5">
+              <AlertCircle className="h-5 w-5 text-[#FF6961]" />
+            </div>
+            <h3 className="text-white font-semibold text-sm">Stream Unavailable / Blocked</h3>
             <p className="text-zinc-400 text-xs mt-2 leading-relaxed max-w-xs">
-              This channel's stream is offline or cannot be loaded due to browser cross-origin (CORS) security rules.
+              This channel is offline or blocked by browser CORS policies. Try toggling the CORS proxy in Source settings.
             </p>
-            <div className="flex flex-col gap-2.5 w-full mt-5">
+            <div className="flex flex-col gap-2 w-full mt-5">
               <button
+                type="button"
                 onClick={() => channel && loadStream(channel.url)}
-                className="w-full bg-[#E50914] hover:bg-[#B80710] text-white font-bold text-xs py-3 rounded-xl transition-all cursor-pointer shadow-md hover:shadow-[0_0_15px_rgba(229,9,20,0.25)] flex items-center justify-center gap-2"
+                className="w-full mac-btn-primary text-white font-medium text-xs py-2.5 rounded-lg cursor-pointer flex items-center justify-center gap-2"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                Retry Playback
+                Retry Stream
               </button>
-              <div className="text-[10px] text-zinc-500 font-medium">
-                Try selecting a different channel or toggling the CORS proxy settings.
-              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Floating Info Overlay (top left) */}
+      {/* Top Floating HUD */}
       {channel && showControls && (
-        <div className="absolute top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 flex justify-between items-start pointer-events-none z-10 animate-fade-in" onClick={(e) => e.stopPropagation()}>
-          <div className="glass-panel border border-white/5 p-2.5 sm:p-4 rounded-2xl flex items-start gap-2.5 sm:gap-3.5 max-w-[85%] sm:max-w-[60%] shadow-2xl pointer-events-auto">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 bg-black/60 rounded-xl overflow-hidden flex items-center justify-center border border-white/5 shrink-0 mt-0.5">
+        <div
+          className="absolute top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 flex justify-between items-start gap-2 pointer-events-none z-10"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="mac-hud p-2.5 sm:p-3.5 rounded-xl flex items-start gap-3 max-w-[82%] sm:max-w-[58%] pointer-events-auto">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 bg-black/45 rounded-lg overflow-hidden flex items-center justify-center border border-white/10 shrink-0 mt-0.5">
               {channel.logo && !logoError ? (
-                <img src={channel.logo} alt="" className="w-full h-full object-contain p-1" onError={() => setLogoError(true)} />
+                <img
+                  src={channel.logo}
+                  alt=""
+                  className="w-full h-full object-contain p-1"
+                  onError={() => setLogoError(true)}
+                />
               ) : (
-                <Tv className="w-4 h-4 sm:w-5 sm:h-5 text-zinc-550" />
+                <Tv className="w-4 h-4 text-zinc-400" />
               )}
             </div>
             <div className="min-w-0 text-left">
-              <h2 className="text-[10px] sm:text-xs font-black text-zinc-100 truncate tracking-wide">{channel.name}</h2>
-              
+              <h2 className="text-xs sm:text-sm font-semibold text-white truncate">
+                {channel.name}
+              </h2>
+
               {currentProg ? (
-                <div className="mt-1 space-y-1 sm:mt-1.5 sm:space-y-1.5">
-                  <div className="flex items-center gap-1.5 sm:gap-2">
-                    <span className="text-[8px] sm:text-[9px] font-black text-red-500 uppercase tracking-wider bg-red-500/10 border border-red-500/20 px-1 sm:px-1.5 py-0.5 rounded">
-                      LIVE
+                <div className="mt-1 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] font-medium text-[#64B5FF] uppercase bg-[#0A84FF]/15 border border-[#0A84FF]/30 px-1.5 py-0.5 rounded">
+                      On Air
                     </span>
-                    <span className="text-[10px] sm:text-xs font-bold text-zinc-200 truncate block max-w-[150px] sm:max-w-[280px]">
+                    <span className="text-xs font-medium text-zinc-100 truncate block max-w-[160px] sm:max-w-[280px]">
                       {currentProg.title}
                     </span>
                   </div>
                   {currentProg.desc && (
-                    <p className="text-[9px] sm:text-[10px] text-zinc-400 line-clamp-1 sm:line-clamp-2 max-w-[200px] sm:max-w-[350px] leading-relaxed font-medium">
+                    <p className="text-[11px] text-zinc-400 line-clamp-1 sm:line-clamp-2 max-w-[200px] sm:max-w-[340px] leading-relaxed">
                       {currentProg.desc}
                     </p>
                   )}
-                  <div className="flex items-center justify-between gap-3 text-[8px] sm:text-[9px] text-zinc-500 font-mono mt-0.5 sm:mt-1 font-bold">
-                    <span>
-                      {formatTime(currentProg.start)} - {formatTime(currentProg.stop)}
+                  <div className="flex items-center justify-between gap-3 text-[10px] text-zinc-400 font-mono tabular-nums">
+                    <span className="inline-flex items-center gap-1">
+                      <CalendarClock className="h-3 w-3 text-[#0A84FF]" />
+                      {formatTime(currentProg.start)} – {formatTime(currentProg.stop)}
                     </span>
                     <span className="hidden sm:inline">
-                      {Math.round(calculateProgress(currentProg.start, currentProg.stop))}% completed
+                      {Math.round(calculateProgress(currentProg.start, currentProg.stop))}%
                     </span>
                   </div>
-                  {/* Progress Line */}
-                  <div className="w-full bg-black/40 border border-white/5 rounded-full h-1 overflow-hidden">
-                    <div 
-                      className="bg-red-650 h-full rounded-full transition-all duration-500 animate-pulse" 
-                      style={{ width: `${calculateProgress(currentProg.start, currentProg.stop)}%` }} 
+                  <div className="w-full bg-white/10 rounded-full h-1 overflow-hidden">
+                    <div
+                      className="bg-[#0A84FF] h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${calculateProgress(currentProg.start, currentProg.stop)}%`,
+                      }}
                     />
                   </div>
                   {nextProg && (
-                    <div className="text-[9px] text-zinc-500 pt-1.5 border-t border-white/5 mt-1 font-semibold hidden sm:block">
-                      <span className="text-zinc-400">Up Next:</span> {nextProg.title} ({formatTime(nextProg.start)})
+                    <div className="text-[11px] text-zinc-400 pt-1.5 border-t border-white/10 hidden sm:block">
+                      <span className="text-zinc-200 font-medium">Up Next:</span> {nextProg.title}{' '}
+                      <span className="font-mono tabular-nums">({formatTime(nextProg.start)})</span>
                     </div>
                   )}
                 </div>
               ) : (
-                <p className="text-[10px] text-red-550 font-bold tracking-wide truncate mt-0.5">{channel.group || 'Live Stream'}</p>
+                <p className="font-mono text-[11px] text-zinc-400 truncate mt-0.5">
+                  {channel.group || 'Live Stream'}
+                </p>
               )}
             </div>
           </div>
 
-          <div className="glass-panel border border-white/5 px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl text-[8px] sm:text-[9px] font-black tracking-wider text-red-500 shadow-lg shrink-0 select-none flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
-            <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 bg-red-500 rounded-full animate-ping" />
+          <div className="mac-hud px-2.5 py-1 rounded-lg font-mono text-[10px] font-medium tracking-wider text-zinc-100 shrink-0 select-none flex items-center gap-1.5 pointer-events-auto">
+            <Signal className="h-3 w-3 text-[#FF453A]" />
             LIVE
           </div>
         </div>
       )}
 
-      {/* Fine-Tuning Drawer / Sliders Panel */}
+      {/* Calibration & Stream Track Popover */}
       {channel && showControls && isSettingsOpen && (
-        <div 
-          className="absolute bottom-20 left-4 right-4 sm:left-auto sm:w-72 glass-panel-heavy border border-white/5 p-4 sm:p-4.5 rounded-2xl shadow-2xl z-20 animate-slide-up flex flex-col gap-4 select-none pointer-events-auto"
+        <div
+          className="absolute bottom-18 left-3 right-3 sm:left-auto sm:right-4 sm:w-80 mac-popover p-4 rounded-xl z-20 flex flex-col gap-3.5 select-none pointer-events-auto max-h-[65vh] overflow-y-auto custom-scrollbar animate-mac-sheet"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-white/5 pb-2">
-            <h4 className="text-xs font-black tracking-wider uppercase text-zinc-200 flex items-center gap-1.5">
-              <Sliders className="h-3.5 w-3.5 text-red-500" />
-              Fine-Tuning
+          <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <h4 className="text-xs font-semibold text-white flex items-center gap-1.5">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[#0A84FF]" />
+              Video &amp; Stream Controls
             </h4>
             <button
+              type="button"
               onClick={() => {
                 setAspectRatio('contain');
                 setBrightness(1);
                 setContrast(1);
                 setSaturation(1);
-                // Reset stream track selections
                 if (hlsRef.current) {
                   hlsRef.current.currentLevel = -1;
                   if (hlsRef.current.audioTracks.length > 0) hlsRef.current.audioTrack = 0;
@@ -563,133 +573,115 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 setCurrentAudioTrack(0);
                 setCurrentSubtitleTrack(-1);
               }}
-              className="text-[9px] font-extrabold text-red-500 hover:text-red-400 bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded-lg transition-all cursor-pointer"
+              className="font-mono text-[10px] font-medium text-[#64B5FF] hover:text-white bg-[#0A84FF]/15 border border-[#0A84FF]/30 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
             >
-              Reset All
+              Reset
             </button>
           </div>
 
-          {/* Aspect Ratio Buttons */}
+          {/* Aspect Ratio */}
           <div className="flex flex-col gap-1.5 text-left">
-            <label className="text-[9px] text-zinc-500 font-bold tracking-wider uppercase">Aspect Ratio</label>
-            <div className="grid grid-cols-3 gap-1.5">
+            <label className="font-mono text-[10px] text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+              <Monitor className="h-3 w-3" />
+              Aspect Ratio
+            </label>
+            <div className="mac-recess p-1 rounded-lg grid grid-cols-3 gap-1">
               {(['contain', 'fill', 'cover'] as const).map((mode) => (
                 <button
                   key={mode}
+                  type="button"
                   onClick={() => setAspectRatio(mode)}
-                  className={`text-[9px] font-bold py-1.5 rounded-lg border transition-all cursor-pointer ${
+                  className={`text-[11px] font-medium py-1 rounded-md transition-colors cursor-pointer ${
                     aspectRatio === mode
-                      ? 'bg-red-955/20 border-red-500/30 text-red-500 shadow-sm font-extrabold'
-                      : 'bg-zinc-900/40 border-white/5 text-zinc-450 hover:text-zinc-200'
+                      ? 'bg-[#0A84FF] text-white'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  {mode === 'contain' ? 'Fit (16:9)' : mode === 'fill' ? 'Fill' : 'Zoom'}
+                  {mode === 'contain' ? 'Fit' : mode === 'fill' ? 'Fill' : 'Zoom'}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Color Correction Sliders */}
-          <div className="flex flex-col gap-3 text-left">
-            {/* Brightness */}
-            <div className="flex flex-col gap-1">
-              <div className="flex justify-between items-center text-[10px] text-zinc-400 font-bold">
-                <span>Brightness</span>
-                <span className="font-mono text-zinc-500">{Math.round(brightness * 100)}%</span>
+          {/* Color Sliders */}
+          <div className="flex flex-col gap-2.5 text-left">
+            {[
+              { label: 'Brightness', icon: Sun, val: brightness, setter: setBrightness },
+              { label: 'Contrast', icon: Contrast, val: contrast, setter: setContrast },
+              { label: 'Saturation', icon: Palette, val: saturation, setter: setSaturation },
+            ].map(({ label, icon: SliderIcon, val, setter }) => (
+              <div key={label} className="flex flex-col gap-1">
+                <div className="flex justify-between items-center text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 text-zinc-200 font-medium">
+                    <SliderIcon className="h-3 w-3 text-[#0A84FF]" />
+                    {label}
+                  </span>
+                  <span className="font-mono tabular-nums text-zinc-400">
+                    {Math.round(val * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="1.5"
+                  step="0.05"
+                  value={val}
+                  onChange={(e) => setter(parseFloat(e.target.value))}
+                  className="w-full accent-[#0A84FF] h-1.5 bg-white/12 rounded-full appearance-none cursor-pointer"
+                />
               </div>
-              <input
-                type="range"
-                min="0.5"
-                max="1.5"
-                step="0.05"
-                value={brightness}
-                onChange={(e) => setBrightness(parseFloat(e.target.value))}
-                className="w-full accent-red-650 h-1 bg-zinc-900 rounded-lg appearance-none cursor-pointer"
-              />
-            </div>
-
-            {/* Contrast */}
-            <div className="flex flex-col gap-1">
-              <div className="flex justify-between items-center text-[10px] text-zinc-400 font-bold">
-                <span>Contrast</span>
-                <span className="font-mono text-zinc-500">{Math.round(contrast * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min="0.5"
-                max="1.5"
-                step="0.05"
-                value={contrast}
-                onChange={(e) => setContrast(parseFloat(e.target.value))}
-                className="w-full accent-red-650 h-1 bg-zinc-900 rounded-lg appearance-none cursor-pointer"
-              />
-            </div>
-
-            {/* Saturation */}
-            <div className="flex flex-col gap-1">
-              <div className="flex justify-between items-center text-[10px] text-zinc-400 font-bold">
-                <span>Saturation</span>
-                <span className="font-mono text-zinc-550">{Math.round(saturation * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min="0.5"
-                max="1.5"
-                step="0.05"
-                value={saturation}
-                onChange={(e) => setSaturation(parseFloat(e.target.value))}
-                className="w-full accent-red-650 h-1 bg-zinc-900 rounded-lg appearance-none cursor-pointer"
-              />
-            </div>
+            ))}
           </div>
 
-          {/* Stream Quality Selector — only shown when multiple quality levels are available */}
+          {/* Quality Selector */}
           {qualityLevels.length > 1 && (
-            <div className="flex flex-col gap-1.5 text-left border-t border-white/5 pt-3">
-              <label className="text-[9px] text-zinc-500 font-bold tracking-wider uppercase flex items-center gap-1.5">
-                <Sliders className="h-3 w-3" />
+            <div className="flex flex-col gap-1.5 text-left border-t border-white/10 pt-3">
+              <label className="font-mono text-[10px] text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Signal className="h-3 w-3" />
                 Stream Quality
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <button
+                  type="button"
                   onClick={() => {
                     if (hlsRef.current) hlsRef.current.currentLevel = -1;
                     setCurrentQuality(-1);
                   }}
-                  className={`text-[9px] font-bold py-1.5 rounded-lg border transition-all cursor-pointer ${
+                  className={`font-mono text-[11px] py-1.5 rounded-lg border transition-colors cursor-pointer ${
                     currentQuality === -1
-                      ? 'bg-red-955/20 border-red-500/30 text-red-500 shadow-sm font-extrabold'
-                      : 'bg-zinc-900/40 border-white/5 text-zinc-450 hover:text-zinc-200'
+                      ? 'bg-[#0A84FF] border-[#0A84FF] text-white font-medium'
+                      : 'bg-white/6 border-white/8 text-zinc-300 hover:text-white'
                   }`}
                 >
                   Auto
                 </button>
-                {qualityLevels
+                {[...qualityLevels]
                   .sort((a, b) => b.height - a.height)
                   .map((level) => (
-                  <button
-                    key={level.index}
-                    onClick={() => {
-                      if (hlsRef.current) hlsRef.current.currentLevel = level.index;
-                      setCurrentQuality(level.index);
-                    }}
-                    className={`text-[9px] font-bold py-1.5 rounded-lg border transition-all cursor-pointer ${
-                      currentQuality === level.index
-                        ? 'bg-red-955/20 border-red-500/30 text-red-500 shadow-sm font-extrabold'
-                        : 'bg-zinc-900/40 border-white/5 text-zinc-450 hover:text-zinc-200'
-                    }`}
-                  >
-                    {level.height}p
-                  </button>
-                ))}
+                    <button
+                      key={level.index}
+                      type="button"
+                      onClick={() => {
+                        if (hlsRef.current) hlsRef.current.currentLevel = level.index;
+                        setCurrentQuality(level.index);
+                      }}
+                      className={`font-mono text-[11px] tabular-nums py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                        currentQuality === level.index
+                          ? 'bg-[#0A84FF] border-[#0A84FF] text-white font-medium'
+                          : 'bg-white/6 border-white/8 text-zinc-300 hover:text-white'
+                      }`}
+                    >
+                      {level.height}p
+                    </button>
+                  ))}
               </div>
             </div>
           )}
 
-          {/* Audio Track Selector — only shown when multiple audio tracks are available */}
+          {/* Audio Track Selector */}
           {audioTracks.length > 1 && (
-            <div className="flex flex-col gap-1.5 text-left border-t border-white/5 pt-3">
-              <label className="text-[9px] text-zinc-500 font-bold tracking-wider uppercase flex items-center gap-1.5">
+            <div className="flex flex-col gap-1.5 text-left border-t border-white/10 pt-3">
+              <label className="font-mono text-[10px] text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Languages className="h-3 w-3" />
                 Audio Track
               </label>
@@ -697,14 +689,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 {audioTracks.map((track) => (
                   <button
                     key={track.index}
+                    type="button"
                     onClick={() => {
                       if (hlsRef.current) hlsRef.current.audioTrack = track.index;
                       setCurrentAudioTrack(track.index);
                     }}
-                    className={`text-[9px] font-bold py-1.5 px-2 rounded-lg border transition-all cursor-pointer truncate ${
+                    className={`text-[11px] font-medium py-1.5 px-2 rounded-lg border transition-colors cursor-pointer truncate ${
                       currentAudioTrack === track.index
-                        ? 'bg-red-955/20 border-red-500/30 text-red-500 shadow-sm font-extrabold'
-                        : 'bg-zinc-900/40 border-white/5 text-zinc-450 hover:text-zinc-200'
+                        ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
+                        : 'bg-white/6 border-white/8 text-zinc-300 hover:text-white'
                     }`}
                     title={track.lang ? `${track.name} (${track.lang})` : track.name}
                   >
@@ -715,15 +708,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             </div>
           )}
 
-          {/* Subtitle Track Selector — only shown when subtitle tracks are available */}
+          {/* Subtitle Track Selector */}
           {subtitleTracks.length > 0 && (
-            <div className="flex flex-col gap-1.5 text-left border-t border-white/5 pt-3">
-              <label className="text-[9px] text-zinc-500 font-bold tracking-wider uppercase flex items-center gap-1.5">
+            <div className="flex flex-col gap-1.5 text-left border-t border-white/10 pt-3">
+              <label className="font-mono text-[10px] text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Captions className="h-3 w-3" />
                 Subtitles
               </label>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
+                  type="button"
                   onClick={() => {
                     if (hlsRef.current) {
                       hlsRef.current.subtitleTrack = -1;
@@ -731,10 +725,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     }
                     setCurrentSubtitleTrack(-1);
                   }}
-                  className={`text-[9px] font-bold py-1.5 rounded-lg border transition-all cursor-pointer ${
+                  className={`text-[11px] font-medium py-1.5 rounded-lg border transition-colors cursor-pointer ${
                     currentSubtitleTrack === -1
-                      ? 'bg-red-955/20 border-red-500/30 text-red-500 shadow-sm font-extrabold'
-                      : 'bg-zinc-900/40 border-white/5 text-zinc-450 hover:text-zinc-200'
+                      ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
+                      : 'bg-white/6 border-white/8 text-zinc-300 hover:text-white'
                   }`}
                 >
                   Off
@@ -742,6 +736,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 {subtitleTracks.map((track) => (
                   <button
                     key={track.index}
+                    type="button"
                     onClick={() => {
                       if (hlsRef.current) {
                         hlsRef.current.subtitleTrack = track.index;
@@ -749,10 +744,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                       }
                       setCurrentSubtitleTrack(track.index);
                     }}
-                    className={`text-[9px] font-bold py-1.5 px-2 rounded-lg border transition-all cursor-pointer truncate ${
+                    className={`text-[11px] font-medium py-1.5 px-2 rounded-lg border transition-colors cursor-pointer truncate ${
                       currentSubtitleTrack === track.index
-                        ? 'bg-red-955/20 border-red-500/30 text-red-500 shadow-sm font-extrabold'
-                        : 'bg-zinc-900/40 border-white/5 text-zinc-450 hover:text-zinc-200'
+                        ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
+                        : 'bg-white/6 border-white/8 text-zinc-300 hover:text-white'
                     }`}
                     title={track.lang ? `${track.name} (${track.lang})` : track.name}
                   >
@@ -765,41 +760,53 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         </div>
       )}
 
-      {/* Media Controller Bar (Floating Glass Capsule Overlay bottom) */}
+      {/* Bottom Floating HUD Bar */}
       {channel && (
-        <div 
-          className={`absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 glass-panel border border-white/5 px-3 py-2 sm:px-4.5 sm:py-3 rounded-2xl flex items-center justify-between gap-2.5 sm:gap-4 shadow-2xl transition-opacity duration-300 z-10 pointer-events-auto ${
+        <div
+          className={`absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 mac-hud px-3 py-2 sm:px-4 sm:py-2 rounded-xl flex items-center justify-between gap-2.5 sm:gap-4 transition-opacity duration-200 z-10 pointer-events-auto ${
             showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Play/Pause & Refresh */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={togglePlay}
-              className="bg-[#E50914] hover:bg-[#B80710] text-white p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer hover:scale-105"
+              className="mac-btn-primary text-white p-2 rounded-lg cursor-pointer"
               title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
             >
-              {isPlaying ? <Pause className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-current" /> : <Play className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-current" />}
+              {isPlaying ? (
+                <Pause className="h-4 w-4 fill-current" />
+              ) : (
+                <Play className="h-4 w-4 fill-current" />
+              )}
             </button>
 
             <button
+              type="button"
               onClick={() => loadStream(channel.url)}
-              className="bg-zinc-900/60 hover:bg-zinc-800 border border-white/5 text-zinc-400 hover:text-zinc-200 p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer"
+              className="mac-control text-zinc-200 hover:text-white p-2 rounded-lg cursor-pointer"
               title="Reload Stream"
+              aria-label="Reload Stream"
             >
-              <RefreshCw className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <RefreshCw className="h-4 w-4" />
             </button>
           </div>
 
-          {/* Volume slider & mute control */}
-          <div className="flex items-center gap-1.5 sm:gap-2 bg-black/40 border border-white/5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl">
+          <div className="flex items-center gap-2 mac-recess px-2.5 py-1.5 rounded-lg">
             <button
+              type="button"
               onClick={toggleMute}
-              className="text-zinc-450 hover:text-zinc-200 transition-colors cursor-pointer"
+              className="text-zinc-200 hover:text-white transition-colors cursor-pointer"
               title={isMuted ? 'Unmute (M)' : 'Mute (M)'}
+              aria-label={isMuted ? 'Unmute' : 'Mute'}
             >
-              {isMuted || volume === 0 ? <VolumeX className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
+              {isMuted || volume === 0 ? (
+                <VolumeX className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
             </button>
             <input
               type="range"
@@ -808,84 +815,91 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               step="0.05"
               value={isMuted ? 0 : volume}
               onChange={handleVolumeChange}
-              className="hidden sm:block w-16 sm:w-20 accent-red-650 h-1 bg-zinc-850 rounded-lg appearance-none cursor-pointer"
+              aria-label="Volume"
+              className="hidden sm:block w-18 sm:w-22 accent-[#0A84FF] h-1 bg-white/15 rounded-full appearance-none cursor-pointer"
             />
           </div>
 
-          {/* Screen Layout / Custom Settings controls */}
-          <div className="flex items-center gap-1 sm:gap-1.5">
-            {/* Fine Tuning settings toggle */}
+          <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-              className={`border p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer ${
-                isSettingsOpen 
-                  ? 'bg-red-955/20 border-red-500/30 text-red-500' 
-                  : 'bg-zinc-900/60 hover:bg-zinc-800 border border-white/5 text-zinc-400 hover:text-zinc-200'
+              className={`border p-2 rounded-lg transition-colors cursor-pointer ${
+                isSettingsOpen
+                  ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
+                  : 'mac-control text-zinc-200 hover:text-white'
               }`}
-              title="Video Fine-Tuning"
+              title="Monitor Calibration & Tracks"
+              aria-label="Monitor Calibration & Tracks"
             >
-              <Sliders className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <SlidersHorizontal className="h-4 w-4" />
             </button>
 
-            {/* Native PIP trigger */}
             <button
+              type="button"
               onClick={handleTogglePip}
-              className="bg-zinc-900/60 hover:bg-zinc-800 border border-white/5 text-zinc-400 hover:text-zinc-200 p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer"
-              title="Picture-in-Picture"
+              className="mac-control text-zinc-200 hover:text-white p-2 rounded-lg cursor-pointer"
+              title="Browser Picture-in-Picture"
+              aria-label="Browser Picture-in-Picture"
             >
-              <ExternalLink className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <PictureInPicture2 className="h-4 w-4" />
             </button>
 
-            {/* Mini-player overlay toggle */}
             <button
+              type="button"
               onClick={() => setIsMiniPlayer(!isMiniPlayer)}
-              className={`border p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer ${
-                isMiniPlayer 
-                  ? 'bg-red-955/20 border-red-500/30 text-red-500 animate-pulse' 
-                  : 'bg-zinc-900/60 hover:bg-zinc-800 border border-white/5 text-zinc-400 hover:text-zinc-200'
+              className={`border p-2 rounded-lg transition-colors cursor-pointer ${
+                isMiniPlayer
+                  ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
+                  : 'mac-control text-zinc-200 hover:text-white'
               }`}
               title={isMiniPlayer ? 'Restore Viewport' : 'Floating Mini Player'}
+              aria-label={isMiniPlayer ? 'Restore Viewport' : 'Floating Mini Player'}
             >
-              {isMiniPlayer ? <Maximize2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : <Minimize2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
+              {isMiniPlayer ? (
+                <Maximize2 className="h-4 w-4" />
+              ) : (
+                <Minimize2 className="h-4 w-4" />
+              )}
             </button>
 
-            {/* Standard Fullscreen Toggle */}
             <button
+              type="button"
               onClick={toggleFullscreen}
-              className="bg-zinc-900/60 hover:bg-zinc-800 border border-white/5 text-zinc-400 hover:text-zinc-200 p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer"
+              className="mac-control text-zinc-200 hover:text-white p-2 rounded-lg cursor-pointer"
               title="Fullscreen (F)"
+              aria-label="Fullscreen"
             >
-              {isFullscreen ? <Minimize className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : <Maximize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
+              {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             </button>
           </div>
         </div>
       )}
 
-      {/* Welcome Screen Placeholder */}
+      {/* Standby Screen */}
       {!channel && (
-        <div className="absolute inset-0 text-center p-8 flex flex-col items-center justify-center max-w-md mx-auto animate-fade-in z-10">
-          <div className="w-16 h-16 bg-red-650/10 rounded-2xl flex items-center justify-center border border-red-650/20 mb-6 shadow-[0_0_50px_rgba(229,9,20,0.15)] animate-pulse">
-            <Radio className="w-8 h-8 text-[#E50914]" />
+        <div className="absolute inset-0 text-center p-6 flex flex-col items-center justify-center max-w-md mx-auto z-10">
+          <div className="w-12 h-12 rounded-xl mac-control flex items-center justify-center mb-4">
+            <Radio className="w-5 h-5 text-[#0A84FF]" />
           </div>
-          <h2 className="text-lg font-black tracking-widest text-zinc-100 uppercase">NEOSTREAM IPTV</h2>
-          <p className="text-zinc-450 text-xs mt-2.5 leading-relaxed font-semibold">
-            Playlist loaded successfully! Select any channel from the left sidebar channel list to begin streaming.
+          <h2 className="text-base font-semibold text-white">Ready to Stream</h2>
+          <p className="text-zinc-400 text-xs mt-1.5 leading-relaxed">
+            Playlist loaded. Choose a channel from the sidebar to begin playback.
           </p>
-          
-          {/* Quick HUD guide */}
-          <div className="mt-8 grid grid-cols-3 gap-3 w-full border-t border-white/5 pt-6 font-semibold select-none">
-            <div className="flex flex-col items-center">
-              <span className="bg-zinc-900/60 px-2 py-1 rounded-lg text-[9px] font-bold font-mono text-zinc-400 border border-white/5">SPACE</span>
-              <span className="text-[10px] text-zinc-550 mt-1.5">Play/Pause</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <span className="bg-zinc-900/60 px-2 py-1 rounded-lg text-[9px] font-bold font-mono text-zinc-400 border border-white/5">F KEY</span>
-              <span className="text-[10px] text-zinc-550 mt-1.5">Fullscreen</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <span className="bg-zinc-900/60 px-2 py-1 rounded-lg text-[9px] font-bold font-mono text-zinc-400 border border-white/5">M KEY</span>
-              <span className="text-[10px] text-zinc-550 mt-1.5">Mute Audio</span>
-            </div>
+
+          <div className="mt-6 grid grid-cols-3 gap-2.5 w-full border-t border-white/10 pt-5 select-none">
+            {[
+              ['SPACE', 'Play / Pause'],
+              ['F', 'Fullscreen'],
+              ['M', 'Mute'],
+            ].map(([key, label]) => (
+              <div key={key} className="flex flex-col items-center gap-1.5">
+                <span className="mac-control px-2.5 py-1 rounded-md text-[11px] font-mono text-zinc-200">
+                  {key}
+                </span>
+                <span className="text-[11px] text-zinc-500">{label}</span>
+              </div>
+            ))}
           </div>
         </div>
       )}

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T07:44:00+07:00",
+  "title": "Design System: Neostream (macOS Studio Vibrancy)",
+  "extensions": {
+    "colorMeta": {
+      "apple-blue": { "role": "primary", "displayName": "Apple System Blue", "canonical": "#0A84FF" },
+      "apple-green": { "role": "success", "displayName": "System Green", "canonical": "#30D158" },
+      "apple-red": { "role": "danger", "displayName": "System Red", "canonical": "#FF453A" },
+      "canvas": { "role": "surface", "displayName": "Studio Obsidian", "canonical": "#101114" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "SF Pro Display / Sans", "purpose": "Main landing headline." },
+      "body": { "displayName": "SF Pro Text / Sans", "purpose": "Controls, channel list, and descriptions." },
+      "label": { "displayName": "SF Mono / Fragment Mono", "purpose": "EPG timecodes, counts, and keyboard shortcuts." }
+    },
+    "shadows": [
+      { "name": "mac-surface", "value": "0 16px 40px -12px rgba(0, 0, 0, 0.45)", "purpose": "Vibrancy panel elevation." },
+      { "name": "mac-popover", "value": "0 22px 52px -8px rgba(0, 0, 0, 0.65)", "purpose": "Popovers, dropdowns, calibration drawer, and modal sheets." }
+    ],
+    "motion": [
+      { "name": "mac-sheet-enter", "value": "0.18s cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Subtle sheet and popover entrance." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  }
+}

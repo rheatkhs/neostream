@@ -100,6 +100,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   }, [channel]);
 
   const controlsTimeoutRef = useRef<number | null>(null);
+  const nativeCleanupRef = useRef<(() => void) | null>(null);
 
   const programs = channel ? getChannelPrograms(epgData, channel) : undefined;
   const currentProg = programs ? getCurrentProgram(programs) : null;
@@ -125,7 +126,17 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       setIsLoading(true);
       setErrorMsg(null);
       setIsPlaying(false);
+      setQualityLevels([]);
+      setCurrentQuality(-1);
+      setAudioTracks([]);
+      setCurrentAudioTrack(0);
+      setSubtitleTracks([]);
+      setCurrentSubtitleTrack(-1);
 
+      if (nativeCleanupRef.current) {
+        nativeCleanupRef.current();
+        nativeCleanupRef.current = null;
+      }
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
@@ -209,19 +220,25 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           }
         });
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-        video.src = finalUrl;
-        video.addEventListener('loadedmetadata', () => {
+        const onLoadedMetadata = () => {
           setIsLoading(false);
           video
             .play()
             .then(() => setIsPlaying(true))
             .catch(() => setIsPlaying(false));
-        });
-
-        video.addEventListener('error', () => {
+        };
+        const onError = () => {
           setIsLoading(false);
           setErrorMsg('Format not supported by browser native player');
-        });
+        };
+
+        video.addEventListener('loadedmetadata', onLoadedMetadata);
+        video.addEventListener('error', onError);
+        nativeCleanupRef.current = () => {
+          video.removeEventListener('loadedmetadata', onLoadedMetadata);
+          video.removeEventListener('error', onError);
+        };
+        video.src = finalUrl;
       } else {
         setIsLoading(false);
         setErrorMsg('HLS streaming is not supported in this browser.');
@@ -246,6 +263,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       setIsPlaying(false);
     }
     return () => {
+      if (nativeCleanupRef.current) {
+        nativeCleanupRef.current();
+        nativeCleanupRef.current = null;
+      }
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;

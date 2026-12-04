@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { dbGet, dbSet, dbClearAll, dbSetWithTTL, dbGetWithTTL } from '../utils/db';
+import { dbGet, dbSet, dbDelMany, dbSetWithTTL, dbGetWithTTL } from '../utils/db';
 import { runParserInWorker } from '../utils/parserWorker';
 import type { IPTVChannel } from '../utils/m3uParser';
 
@@ -88,14 +88,21 @@ export function usePlaylist({ applyProxy, onEpgDiscovered }: UsePlaylistOptions)
     await dbSet('neostream_active_channel_id', channel.id);
   }, []);
 
-  /** Clear all playlist state and the database */
+  /** Clear active playlist & EPG keys while preserving user favorites and watch history */
   const clearPlaylist = useCallback(async () => {
     setChannels([]);
     setActiveChannel(null);
     setPlaylistUrl('');
     setPlaylistName('');
     setCorsError(null);
-    await dbClearAll();
+    await dbDelMany([
+      'neostream_last_url',
+      'neostream_playlist_name',
+      'neostream_channels',
+      'neostream_active_channel_id',
+      'neostream_epg_url',
+      'neostream_epg_data',
+    ]);
   }, []);
 
   /** Restore playlist data from IndexedDB (for page mount) */

@@ -2,8 +2,12 @@ const DB_NAME = 'neostream_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'metadata';
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 export const initDB = (): Promise<IDBDatabase> => {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -11,12 +15,23 @@ export const initDB = (): Promise<IDBDatabase> => {
         db.createObjectStore(STORE_NAME);
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error);
+    };
   });
+
+  return dbPromise;
 };
 
-export const dbSet = async (key: string, value: any): Promise<void> => {
+export const dbSet = async (key: string, value: unknown): Promise<void> => {
   const db = await initDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, 'readwrite');
@@ -49,14 +64,17 @@ export const dbDel = async (key: string): Promise<void> => {
   });
 };
 
-export const dbClearAll = async (): Promise<void> => {
+export const dbDelMany = async (keys: string[]): Promise<void> => {
+  if (keys.length === 0) return;
   const db = await initDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, 'readwrite');
     const store = transaction.objectStore(STORE_NAME);
-    const request = store.clear();
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    for (const key of keys) {
+      store.delete(key);
+    }
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
   });
 };
 
@@ -64,14 +82,20 @@ export const dbClearAll = async (): Promise<void> => {
 const DEFAULT_TTL_MS = 60 * 60 * 1000;
 
 /** Store a value with a timestamp for TTL-based expiration */
-export const dbSetWithTTL = async (key: string, value: any): Promise<void> => {
+export const dbSetWithTTL = async (key: string, value: unknown): Promise<void> => {
   await dbSet(key, { value, timestamp: Date.now() });
 };
 
-/** Retrieve a value only if it was stored within the TTL window. Returns null if expired or missing. */
-export const dbGetWithTTL = async <T>(key: string, ttlMs: number = DEFAULT_TTL_MS): Promise<T | null> => {
+/** Retrieve a value only if it was stored within the TTL window; evict expired entries. */
+export const dbGetWithTTL = async <T>(
+  key: string,
+  ttlMs: number = DEFAULT_TTL_MS
+): Promise<T | null> => {
   const entry = await dbGet<{ value: T; timestamp: number }>(key);
   if (!entry || !entry.timestamp) return null;
-  if (Date.now() - entry.timestamp > ttlMs) return null;
+  if (Date.now() - entry.timestamp > ttlMs) {
+    dbDel(key).catch(() => {});
+    return null;
+  }
   return entry.value;
 };

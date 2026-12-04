@@ -20,6 +20,10 @@ run = "bun run build"
 description = "Run Oxlint"
 run = "bun run lint"
 
+[tasks.test]
+description = "Run unit tests"
+run = "node --test tests/*.test.ts"
+
 [tasks.preview]
 description = "Preview production build locally"
 run = "bun run preview"

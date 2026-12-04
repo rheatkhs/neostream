@@ -6,37 +6,49 @@ const workerCode = `
     
     if (type === 'M3U') {
       try {
-        const lines = content.split('\\n');
+        const lines = content.split(/\\r?\\n/);
         const channels = [];
+        const seenIds = new Map();
         let currentChannel = null;
         let tvgUrl = '';
 
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i].trim();
+          if (!line) continue;
           if (line.startsWith('#EXTM3U')) {
             const tvgMatch = line.match(/(?:url-tvg|x-tvg-url)="([^"]+)"/i);
             if (tvgMatch) tvgUrl = tvgMatch[1];
           } else if (line.startsWith('#EXTINF:')) {
-            const id = 'ch_' + Math.random().toString(36).substr(2, 9) + '_' + i;
-            
             const commaIndex = line.lastIndexOf(',');
-            const name = commaIndex !== -1 ? line.substring(commaIndex + 1).trim() : 'Unknown Channel';
-            
+            let name = commaIndex !== -1 ? line.substring(commaIndex + 1).trim() : 'Unknown Channel';
+            if (commaIndex === -1) {
+              const nameMatch = line.match(/tvg-name="([^"]+)"/i);
+              if (nameMatch) name = nameMatch[1];
+            }
+
             const logoMatch = line.match(/tvg-logo="([^"]+)"/i) || line.match(/logo="([^"]+)"/i);
             const logo = logoMatch ? logoMatch[1] : '';
-            
+
             const groupMatch = line.match(/group-title="([^"]+)"/i);
             const rawGroup = groupMatch ? groupMatch[1].trim() : '';
             const group = rawGroup ? rawGroup.replace(/;/g, ',') : 'Others';
-            
+
             const tvgIdMatch = line.match(/tvg-id="([^"]+)"/i);
             const tvgId = tvgIdMatch ? tvgIdMatch[1] : '';
 
-            currentChannel = { id, name, logo, group, tvgId, url: '' };
-          } else if (line && !line.startsWith('#')) {
+            currentChannel = { id: '', name: name || 'Unnamed Channel', logo, group, tvgId, url: '' };
+          } else if (!line.startsWith('#')) {
             if (currentChannel) {
-              currentChannel.url = line;
-              channels.push(currentChannel);
+              if (/^https?:\\/\\//i.test(line)) {
+                const base = currentChannel.tvgId && currentChannel.tvgId.trim()
+                  ? currentChannel.tvgId.trim() + '::' + line
+                  : line;
+                const count = (seenIds.get(base) || 0) + 1;
+                seenIds.set(base, count);
+                currentChannel.id = count === 1 ? base : base + '#' + count;
+                currentChannel.url = line;
+                channels.push(currentChannel);
+              }
               currentChannel = null;
             }
           }
